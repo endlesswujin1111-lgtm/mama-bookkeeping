@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>妈妈记账本</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root {
+  --primary: #4A90D9;
+  --income: #4CAF50;
+  --expense: #FF6B6B;
+  --bg: #F5F6FA;
+  --card: #FFFFFF;
+  --text: #2C3E50;
+  --text-secondary: #7F8C8D;
+  --border: #E8ECF1;
+  --shadow: 0 2px 12px rgba(0,0,0,0.08);
+  --radius: 12px;
+}
+html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+body { background: var(--bg); color: var(--text); font-size: 16px; overflow: hidden; }
+#app { height: 100%; display: flex; flex-direction: column; }
+
+.page-container {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 16px 16px 24px; scroll-behavior: smooth;
+}
+
+/* ===== Bottom Nav ===== */
+.bottom-nav {
+  display: flex; background: var(--card); border-top: 1px solid var(--border);
+  padding: 6px 0 env(safe-area-inset-bottom, 8px); flex-shrink: 0;
+}
+.nav-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 0; font-size: 11px; color: var(--text-secondary); cursor: pointer;
+  transition: color .2s; border: none; background: none;
+}
+.nav-item.active { color: var(--primary); }
+.nav-item svg { width: 24px; height: 24px; }
+
+/* ===== Common ===== */
+.card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 12px; }
+.page-title { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 12px 24px; border-radius: 10px; border: none; font-size: 16px;
+  font-weight: 600; cursor: pointer; transition: all .2s; min-height: 48px;
+}
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:active { background: #3A7BC8; transform: scale(0.98); }
+.btn-income { background: var(--income); color: #fff; }
+.btn-income:active { background: #43A047; }
+.btn-expense { background: var(--expense); color: #fff; }
+.btn-expense:active { background: #E55B5B; }
+.btn-block { width: 100%; }
+.btn-sm { padding: 8px 16px; font-size: 14px; min-height: 40px; border-radius: 8px; }
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.75); color: #fff; padding: 12px 28px;
+  border-radius: 24px; font-size: 15px; z-index: 999;
+  animation: toastIn .3s ease;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } }
+
+/* ===== 记账页 ===== */
+.type-toggle {
+  display: flex; background: var(--border); border-radius: 10px; padding: 3px; margin-bottom: 16px;
+}
+.type-btn {
+  flex: 1; padding: 10px; text-align: center; border-radius: 8px; font-size: 16px;
+  font-weight: 600; cursor: pointer; transition: all .25s; border: none; background: none;
+}
+.type-btn.active-income { background: var(--income); color: #fff; }
+.type-btn.active-expense { background: var(--expense); color: #fff; }
+
+.amount-input-wrap {
+  display: flex; align-items: center; padding: 12px 0; border-bottom: 2px solid var(--border);
+  margin-bottom: 16px;
+}
+.amount-input-wrap .currency { font-size: 28px; font-weight: 700; margin-right: 8px; color: var(--text-secondary); }
+.amount-input {
+  flex: 1; font-size: 36px; font-weight: 700; border: none; outline: none;
+  background: transparent; color: var(--text); width: 100%;
+}
+
+.form-label { font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; display: block; }
+.form-group { margin-bottom: 16px; }
+
+.category-grid {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.category-chip {
+  padding: 8px 16px; border-radius: 20px; border: 1.5px solid var(--border);
+  font-size: 14px; cursor: pointer; transition: all .2s; background: var(--card);
+  white-space: nowrap;
+}
+.category-chip.active { border-color: var(--primary); background: rgba(74,144,217,0.1); color: var(--primary); font-weight: 600; }
+
+.note-input, .date-input {
+  width: 100%; padding: 12px; border: 1.5px solid var(--border); border-radius: 10px;
+  font-size: 16px; outline: none; background: var(--card); transition: border-color .2s;
+}
+.note-input:focus, .date-input:focus { border-color: var(--primary); }
+
+/* ===== 记录页 ===== */
+.date-group-header {
+  font-size: 14px; color: var(--text-secondary); padding: 8px 4px 6px; font-weight: 600;
+  display: flex; justify-content: space-between;
+}
+.record-item {
+  display: flex; align-items: center; padding: 14px; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background .15s;
+}
+.record-item:last-child { border-bottom: none; }
+.record-item:active { background: #f0f4f8; }
+.record-icon {
+  width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center;
+  justify-content: center; font-size: 18px; margin-right: 12px; flex-shrink: 0;
+}
+.record-icon.income-icon { background: rgba(76,175,80,0.12); }
+.record-icon.expense-icon { background: rgba(255,107,107,0.12); }
+.record-info { flex: 1; min-width: 0; }
+.record-category { font-size: 15px; font-weight: 600; }
+.record-note { font-size: 12px; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.record-amount { font-size: 17px; font-weight: 700; text-align: right; flex-shrink: 0; margin-left: 8px; }
+.record-amount.income-amount { color: var(--income); }
+.record-amount.expense-amount { color: var(--expense); }
+
+.summary-bar {
+  display: flex; gap: 12px; margin-bottom: 12px;
+}
+.summary-item { flex: 1; text-align: center; padding: 12px 8px; border-radius: 10px; background: var(--bg); }
+.summary-item .label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+.summary-item .value { font-size: 18px; font-weight: 700; }
+.summary-item .value.income-val { color: var(--income); }
+.summary-item .value.expense-val { color: var(--expense); }
+.summary-item .value.balance-val { color: var(--primary); }
+
+/* ===== 统计页 ===== */
+.time-tabs {
+  display: flex; gap: 6px; margin-bottom: 16px; background: var(--border); border-radius: 10px; padding: 3px;
+}
+.time-tab {
+  flex: 1; padding: 8px; text-align: center; border-radius: 8px; font-size: 14px;
+  font-weight: 600; cursor: pointer; transition: all .2s; border: none; background: none;
+}
+.time-tab.active { background: var(--primary); color: #fff; }
+
+.stat-nav {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+}
+.stat-nav-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: none; background: var(--border);
+  font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.stat-nav-label { font-size: 16px; font-weight: 600; }
+
+.chart-container { position: relative; width: 100%; margin: 16px 0; }
+.chart-container canvas { width: 100% !important; }
+
+.category-stat-item {
+  display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.category-stat-item:last-child { border-bottom: none; }
+.cat-stat-bar-wrap { flex: 1; margin: 0 12px; }
+.cat-stat-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.cat-stat-bar-fill { height: 100%; border-radius: 4px; transition: width .4s ease; }
+.cat-stat-name { font-size: 14px; width: 60px; flex-shrink: 0; }
+.cat-stat-amount { font-size: 14px; font-weight: 600; width: 80px; text-align: right; flex-shrink: 0; }
+
+.chart-type-toggle { display: flex; gap: 8px; margin-bottom: 12px; justify-content: center; }
+.chart-type-btn {
+  padding: 6px 16px; border-radius: 16px; border: 1.5px solid var(--border);
+  font-size: 13px; cursor: pointer; background: var(--card); transition: all .2s;
+}
+.chart-type-btn.active { border-color: var(--primary); background: rgba(74,144,217,0.1); color: var(--primary); }
+
+/* ===== 设置页 ===== */
+.setting-section { margin-bottom: 20px; }
+.setting-section-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.category-list-item {
+  display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.category-list-item:last-child { border-bottom: none; }
+.category-list-item .name { flex: 1; font-size: 15px; }
+.category-list-item .actions { display: flex; gap: 8px; }
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 8px; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 16px; transition: all .2s;
+}
+.icon-btn-edit { background: rgba(74,144,217,0.1); color: var(--primary); }
+.icon-btn-del { background: rgba(255,107,107,0.1); color: var(--expense); }
+
+.add-category-row { display: flex; gap: 8px; margin-top: 8px; }
+.add-category-row input {
+  flex: 1; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px;
+  font-size: 15px; outline: none;
+}
+.add-category-row input:focus { border-color: var(--primary); }
+
+/* ===== Modal ===== */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 100;
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: fadeIn .2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } }
+.modal-content {
+  background: var(--card); border-radius: 16px 16px 0 0; width: 100%; max-width: 500px;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 8px));
+  max-height: 80vh; overflow-y: auto;
+  animation: slideUp .3s ease;
+}
+@keyframes slideUp { from { transform: translateY(100%); } }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-title { font-size: 18px; font-weight: 700; }
+.modal-close {
+  width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--border);
+  font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+
+.empty-state { text-align: center; padding: 40px 20px; color: var(--text-secondary); }
+.empty-state .empty-icon { font-size: 48px; margin-bottom: 12px; }
+.empty-state .empty-text { font-size: 15px; }
+
+.export-btn { margin-top: 16px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Toast -->
+  <div class="toast" v-if="toast.show">{{ toast.msg }}</div>
+
+  <!-- ===== 记账页 ===== -->
+  <div class="page-container" v-show="tab === 'add'">
+    <div class="page-title">{{ editingRecord ? '编辑记录' : '记一笔' }}</div>
+    <div class="card">
+      <div class="type-toggle">
+        <button class="type-btn" :class="{ 'active-income': form.type === 'income' }" @click="form.type = 'income'">收入</button>
+        <button class="type-btn" :class="{ 'active-expense': form.type === 'expense' }" @click="form.type = 'expense'">支出</button>
+      </div>
+      <div class="amount-input-wrap">
+        <span class="currency">¥</span>
+        <input class="amount-input" type="text" inputmode="decimal" placeholder="0.00"
+               v-model="form.amount" @input="onAmountInput">
+      </div>
+      <div class="form-group">
+        <label class="form-label">分类（可选，不选则为默认{{ form.type === 'income' ? '收入' : '支出' }}）</label>
+        <div class="category-grid">
+          <span class="category-chip" :class="{ active: form.category === '' }" @click="form.category = ''">
+            默认{{ form.type === 'income' ? '收入' : '支出' }}
+          </span>
+          <span class="category-chip" :class="{ active: form.category === c }"
+                v-for="c in currentCategories" :key="c" @click="form.category = c">{{ c }}</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">备注（可选）</label>
+        <input class="note-input" type="text" placeholder="简单备注一下..." v-model="form.note" maxlength="50">
+      </div>
+      <div class="form-group">
+        <label class="form-label">日期</label>
+        <input class="date-input" type="date" v-model="form.date">
+      </div>
+      <button class="btn btn-block" :class="form.type === 'income' ? 'btn-income' : 'btn-expense'"
+              @click="saveRecord">
+        {{ editingRecord ? '保存修改' : '保 存' }}
+      </button>
+      <button v-if="editingRecord" class="btn btn-block" style="margin-top:8px;background:var(--border);color:var(--text)"
+              @click="cancelEdit">取消编辑</button>
+    </div>
+  </div>
+
+  <!-- ===== 记录页 ===== -->
+  <div class="page-container" v-show="tab === 'records'">
+    <div class="page-title">收支记录</div>
+    <div class="summary-bar">
+      <div class="summary-item"><div class="label">收入</div><div class="value income-val">{{ formatMoney(recordPageSummary.income) }}</div></div>
+      <div class="summary-item"><div class="label">支出</div><div class="value expense-val">{{ formatMoney(recordPageSummary.expense) }}</div></div>
+      <div class="summary-item"><div class="label">结余</div><div class="value balance-val">{{ formatMoney(recordPageSummary.balance) }}</div></div>
+    </div>
+    <div v-if="groupedRecords.length === 0" class="empty-state card">
+      <div class="empty-icon">📝</div>
+      <div class="empty-text">还没有记录哦，去记一笔吧~</div>
+    </div>
+    <div v-for="group in groupedRecords" :key="group.date">
+      <div class="date-group-header">
+        <span>{{ formatDateLabel(group.date) }}</span>
+        <span>{{ group.daySummary }}</span>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="record-item" v-for="r in group.items" :key="r.id" @click="openRecordAction(r)">
+          <div class="record-icon" :class="r.type === 'income' ? 'income-icon' : 'expense-icon'">
+            {{ r.type === 'income' ? '📥' : '📤' }}
+          </div>
+          <div class="record-info">
+            <div class="record-category">{{ r.category || (r.type === 'income' ? '默认收入' : '默认支出') }}</div>
+            <div class="record-note" v-if="r.note">{{ r.note }}</div>
+          </div>
+          <div class="record-amount" :class="r.type === 'income' ? 'income-amount' : 'expense-amount'">
+            {{ r.type === 'income' ? '+' : '-' }}{{ formatMoney(r.amount) }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 统计页 ===== -->
+  <div class="page-container" v-show="tab === 'stats'">
+    <div class="page-title">统计报表</div>
+    <div class="time-tabs">
+      <button class="time-tab" :class="{ active: statPeriod === 'day' }" @click="statPeriod = 'day'">日</button>
+      <button class="time-tab" :class="{ active: statPeriod === 'week' }" @click="statPeriod = 'week'">周</button>
+      <button class="time-tab" :class="{ active: statPeriod === 'month' }" @click="statPeriod = 'month'">月</button>
+      <button class="time-tab" :class="{ active: statPeriod === 'year' }" @click="statPeriod = 'year'">年</button>
+    </div>
+    <div class="stat-nav">
+      <button class="stat-nav-btn" @click="navStat(-1)">‹</button>
+      <span class="stat-nav-label">{{ statLabel }}</span>
+      <button class="stat-nav-btn" @click="navStat(1)">›</button>
+    </div>
+    <div class="summary-bar">
+      <div class="summary-item"><div class="label">收入</div><div class="value income-val">{{ formatMoney(statSummary.income) }}</div></div>
+      <div class="summary-item"><div class="label">支出</div><div class="value expense-val">{{ formatMoney(statSummary.expense) }}</div></div>
+      <div class="summary-item"><div class="label">结余</div><div class="value balance-val">{{ formatMoney(statSummary.balance) }}</div></div>
+    </div>
+
+    <div class="card">
+      <div class="chart-type-toggle">
+        <button class="chart-type-btn" :class="{ active: chartView === 'pie' }" @click="chartView = 'pie'">分类占比</button>
+        <button class="chart-type-btn" :class="{ active: chartView === 'bar' }" @click="chartView = 'bar'">趋势</button>
+      </div>
+      <div v-show="chartView === 'pie'">
+        <div class="type-toggle" style="margin-bottom:12px;">
+          <button class="type-btn" :class="{ 'active-expense': pieType === 'expense' }" @click="pieType = 'expense'">支出</button>
+          <button class="type-btn" :class="{ 'active-income': pieType === 'income' }" @click="pieType = 'income'">收入</button>
+        </div>
+        <div class="chart-container" style="max-height:260px;display:flex;justify-content:center;">
+          <canvas ref="pieChart"></canvas>
+        </div>
+        <div style="margin-top:12px;">
+          <div class="category-stat-item" v-for="cs in categoryStats" :key="cs.name">
+            <span class="cat-stat-name">{{ cs.name }}</span>
+            <div class="cat-stat-bar-wrap">
+              <div class="cat-stat-bar"><div class="cat-stat-bar-fill" :style="{ width: cs.percent + '%', background: cs.color }"></div></div>
+            </div>
+            <span class="cat-stat-amount">{{ formatMoney(cs.amount) }}</span>
+          </div>
+          <div v-if="categoryStats.length === 0" class="empty-state" style="padding:20px;"><div class="empty-text">暂无数据</div></div>
+        </div>
+      </div>
+      <div v-show="chartView === 'bar'">
+        <div class="chart-container" style="height:250px;">
+          <canvas ref="barChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 设置页 ===== -->
+  <div class="page-container" v-show="tab === 'settings'">
+    <div class="page-title">设置</div>
+
+    <div class="card setting-section" v-for="typeKey in ['expense', 'income']" :key="typeKey">
+      <div class="setting-section-title">
+        <span>{{ typeKey === 'income' ? '📥 收入分类' : '📤 支出分类' }}</span>
+      </div>
+      <div class="category-list-item" v-for="(c, i) in categories[typeKey]" :key="i">
+        <span class="name" v-if="editCat.type !== typeKey || editCat.index !== i">{{ c }}</span>
+        <input v-else class="note-input" style="flex:1;padding:8px;" v-model="editCat.value"
+               @keyup.enter="saveEditCategory" ref="editCatInput">
+        <div class="actions">
+          <template v-if="editCat.type !== typeKey || editCat.index !== i">
+            <button class="icon-btn icon-btn-edit" @click="startEditCategory(typeKey, i)">✏️</button>
+            <button class="icon-btn icon-btn-del" @click="deleteCategory(typeKey, i)">🗑️</button>
+          </template>
+          <template v-else>
+            <button class="icon-btn icon-btn-edit" @click="saveEditCategory">✔️</button>
+            <button class="icon-btn icon-btn-del" @click="editCat.type = ''">✖️</button>
+          </template>
+        </div>
+      </div>
+      <div class="add-category-row">
+        <input :placeholder="'添加' + (typeKey === 'income' ? '收入' : '支出') + '分类...'"
+               v-model="newCat[typeKey]" @keyup.enter="addCategory(typeKey)">
+        <button class="btn btn-sm btn-primary" @click="addCategory(typeKey)">添加</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="setting-section-title">📦 数据管理</div>
+      <button class="btn btn-block btn-primary export-btn" @click="exportCSV" style="margin-bottom:10px;">导出数据 (CSV)</button>
+      <button class="btn btn-block" style="background:var(--expense);color:#fff;" @click="confirmClearData">清空所有数据</button>
+    </div>
+  </div>
+
+  <!-- ===== 底部导航 ===== -->
+  <nav class="bottom-nav">
+    <button class="nav-item" :class="{ active: tab === 'add' }" @click="switchTab('add')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      <span>记账</span>
+    </button>
+    <button class="nav-item" :class="{ active: tab === 'records' }" @click="switchTab('records')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>
+      <span>记录</span>
+    </button>
+    <button class="nav-item" :class="{ active: tab === 'stats' }" @click="switchTab('stats')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+      <span>统计</span>
+    </button>
+    <button class="nav-item" :class="{ active: tab === 'settings' }" @click="switchTab('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- ===== Record Action Modal ===== -->
+  <div class="modal-overlay" v-if="showRecordModal" @click.self="showRecordModal = false">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">操作</span>
+        <button class="modal-close" @click="showRecordModal = false">×</button>
+      </div>
+      <button class="btn btn-block btn-primary" style="margin-bottom:10px;" @click="editRecord(selectedRecord)">编辑</button>
+      <button class="btn btn-block btn-expense" @click="deleteRecord(selectedRecord)">删除</button>
+    </div>
+  </div>
+
+  <!-- ===== Confirm Modal ===== -->
+  <div class="modal-overlay" v-if="showConfirmModal" @click.self="showConfirmModal = false">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">{{ confirmTitle }}</span>
+        <button class="modal-close" @click="showConfirmModal = false">×</button>
+      </div>
+      <p style="margin-bottom:16px;font-size:15px;">{{ confirmMsg }}</p>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-block" style="background:var(--border);color:var(--text)" @click="showConfirmModal = false">取消</button>
+        <button class="btn btn-block btn-expense" @click="confirmAction">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, reactive, computed, watch, onMounted, nextTick } = Vue;
+
+const STORAGE_KEY_RECORDS = 'mama_records';
+const STORAGE_KEY_CATEGORIES = 'mama_categories';
+
+const DEFAULT_CATEGORIES = {
+  income: ['工资', '退休金', '红包', '理财', '其他'],
+  expense: ['买菜', '水果', '日用品', '水电费', '交通', '医疗', '餐饮', '其他']
+};
+
+const PIE_COLORS = [
+  '#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFEAA7',
+  '#DDA0DD','#98D8C8','#F7DC6F','#BB8FCE','#85C1E9',
+  '#F0B27A','#82E0AA','#F1948A','#AED6F1','#D7BDE2'
+];
+
+function uuid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function loadJSON(key, fallback) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch { return fallback; }
+}
+
+function getWeekRange(date) {
+  const d = new Date(date);
+  const day = d.getDay() || 7;
+  const mon = new Date(d); mon.setDate(d.getDate() - day + 1);
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  return { start: fmtDate(mon), end: fmtDate(sun) };
+}
+
+function fmtDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return fmtDate(d);
+}
+
+createApp({
+  setup() {
+    const tab = ref('add');
+    const toast = reactive({ show: false, msg: '', timer: null });
+    const records = ref(loadJSON(STORAGE_KEY_RECORDS, []));
+    const categories = reactive(loadJSON(STORAGE_KEY_CATEGORIES, JSON.parse(JSON.stringify(DEFAULT_CATEGORIES))));
+    const editingRecord = ref(null);
+
+    const form = reactive({ type: 'expense', amount: '', category: '', note: '', date: todayStr() });
+    const newCat = reactive({ income: '', expense: '' });
+    const editCat = reactive({ type: '', index: -1, value: '' });
+
+    const showRecordModal = ref(false);
+    const selectedRecord = ref(null);
+    const showConfirmModal = ref(false);
+    const confirmTitle = ref('');
+    const confirmMsg = ref('');
+    let pendingConfirmFn = null;
+
+    const statPeriod = ref('month');
+    const statOffset = ref(0);
+    const chartView = ref('pie');
+    const pieType = ref('expense');
+
+    const pieChart = ref(null);
+    const barChart = ref(null);
+    let pieChartInstance = null;
+    let barChartInstance = null;
+
+    function showToast(msg) {
+      toast.msg = msg; toast.show = true;
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => toast.show = false, 1500);
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records.value));
+      localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(categories));
+    }
+
+    const currentCategories = computed(() => categories[form.type] || []);
+
+    function onAmountInput(e) {
+      let v = form.amount.replace(/[^\d.]/g, '');
+      const parts = v.split('.');
+      if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+      if (parts.length === 2 && parts[1].length > 2) v = parts[0] + '.' + parts[1].slice(0, 2);
+      form.amount = v;
+    }
+
+    function saveRecord() {
+      const amt = parseFloat(form.amount);
+      if (!amt || amt <= 0) { showToast('请输入有效金额'); return; }
+      if (editingRecord.value) {
+        const idx = records.value.findIndex(r => r.id === editingRecord.value.id);
+        if (idx !== -1) {
+          records.value[idx] = { ...records.value[idx], amount: amt, type: form.type, category: form.category, note: form.note, date: form.date };
+        }
+        editingRecord.value = null;
+        showToast('修改成功');
+      } else {
+        records.value.push({ id: uuid(), amount: amt, type: form.type, category: form.category, note: form.note, date: form.date, createdAt: Date.now() });
+        showToast('保存成功');
+      }
+      saveData();
+      form.amount = ''; form.category = ''; form.note = ''; form.date = todayStr();
+    }
+
+    function cancelEdit() {
+      editingRecord.value = null;
+      form.amount = ''; form.type = 'expense'; form.category = ''; form.note = ''; form.date = todayStr();
+    }
+
+    // Records page
+    const groupedRecords = computed(() => {
+      const sorted = [...records.value].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+      const groups = [];
+      let currentDate = null, currentGroup = null;
+      for (const r of sorted) {
+        if (r.date !== currentDate) {
+          currentDate = r.date;
+          currentGroup = { date: r.date, items: [] };
+          groups.push(currentGroup);
+        }
+        currentGroup.items.push(r);
+      }
+      for (const g of groups) {
+        const inc = g.items.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+        const exp = g.items.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+        const parts = [];
+        if (inc > 0) parts.push('收入 ' + formatMoney(inc));
+        if (exp > 0) parts.push('支出 ' + formatMoney(exp));
+        g.daySummary = parts.join(' / ');
+      }
+      return groups;
+    });
+
+    const recordPageSummary = computed(() => {
+      const inc = records.value.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+      const exp = records.value.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      return { income: inc, expense: exp, balance: inc - exp };
+    });
+
+    function formatDateLabel(dateStr) {
+      const t = todayStr();
+      if (dateStr === t) return '今天';
+      if (dateStr === addDays(t, -1)) return '昨天';
+      const d = new Date(dateStr + 'T00:00:00');
+      const weekDays = ['日','一','二','三','四','五','六'];
+      return `${d.getMonth()+1}月${d.getDate()}日 周${weekDays[d.getDay()]}`;
+    }
+
+    function formatMoney(v) {
+      return Number(v).toFixed(2);
+    }
+
+    function openRecordAction(r) {
+      selectedRecord.value = r;
+      showRecordModal.value = true;
+    }
+
+    function editRecord(r) {
+      showRecordModal.value = false;
+      editingRecord.value = r;
+      form.type = r.type; form.amount = String(r.amount); form.category = r.category; form.note = r.note; form.date = r.date;
+      tab.value = 'add';
+    }
+
+    function deleteRecord(r) {
+      showRecordModal.value = false;
+      confirmTitle.value = '删除记录';
+      confirmMsg.value = `确定删除这笔${r.type === 'income' ? '收入' : '支出'} ¥${formatMoney(r.amount)} 吗？`;
+      pendingConfirmFn = () => {
+        records.value = records.value.filter(x => x.id !== r.id);
+        saveData(); showToast('已删除');
+      };
+      showConfirmModal.value = true;
+    }
+
+    function confirmAction() {
+      showConfirmModal.value = false;
+      if (pendingConfirmFn) { pendingConfirmFn(); pendingConfirmFn = null; }
+    }
+
+    // Statistics
+    function getStatRange() {
+      const now = new Date();
+      const off = statOffset.value;
+      if (statPeriod.value === 'day') {
+        const d = new Date(now); d.setDate(d.getDate() + off);
+        const s = fmtDate(d);
+        return { start: s, end: s };
+      } else if (statPeriod.value === 'week') {
+        const d = new Date(now); d.setDate(d.getDate() + off * 7);
+        return getWeekRange(d);
+      } else if (statPeriod.value === 'month') {
+        const d = new Date(now.getFullYear(), now.getMonth() + off, 1);
+        const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+        return { start: fmtDate(d), end: fmtDate(last) };
+      } else {
+        const y = now.getFullYear() + off;
+        return { start: `${y}-01-01`, end: `${y}-12-31` };
+      }
+    }
+
+    const statLabel = computed(() => {
+      const r = getStatRange();
+      if (statPeriod.value === 'day') {
+        if (r.start === todayStr()) return '今天';
+        if (r.start === addDays(todayStr(), -1)) return '昨天';
+        return r.start;
+      }
+      if (statPeriod.value === 'week') return r.start.slice(5) + ' ~ ' + r.end.slice(5);
+      if (statPeriod.value === 'month') { const d = new Date(r.start + 'T00:00:00'); return `${d.getFullYear()}年${d.getMonth()+1}月`; }
+      return r.start.slice(0, 4) + '年';
+    });
+
+    const filteredStatRecords = computed(() => {
+      const { start, end } = getStatRange();
+      return records.value.filter(r => r.date >= start && r.date <= end);
+    });
+
+    const statSummary = computed(() => {
+      const recs = filteredStatRecords.value;
+      const inc = recs.filter(r => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+      const exp = recs.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+      return { income: inc, expense: exp, balance: inc - exp };
+    });
+
+    function navStat(dir) { statOffset.value += dir; }
+
+    const categoryStats = computed(() => {
+      const recs = filteredStatRecords.value.filter(r => r.type === pieType.value);
+      const map = {};
+      for (const r of recs) {
+        const cat = r.category || (r.type === 'income' ? '默认收入' : '默认支出');
+        map[cat] = (map[cat] || 0) + r.amount;
+      }
+      const total = Object.values(map).reduce((s, v) => s + v, 0) || 1;
+      const result = Object.entries(map).map(([name, amount], i) => ({
+        name, amount, percent: (amount / total * 100).toFixed(1), color: PIE_COLORS[i % PIE_COLORS.length]
+      }));
+      result.sort((a, b) => b.amount - a.amount);
+      return result;
+    });
+
+    function getBarData() {
+      const { start, end } = getStatRange();
+      const recs = filteredStatRecords.value;
+      if (statPeriod.value === 'day') {
+        const labels = []; const incData = []; const expData = [];
+        for (let h = 0; h < 24; h++) {
+          labels.push(h + '时');
+          incData.push(0); expData.push(0);
+        }
+        for (const r of recs) {
+          const h = new Date(r.createdAt).getHours();
+          if (r.type === 'income') incData[h] += r.amount; else expData[h] += r.amount;
+        }
+        return { labels, incData, expData };
+      } else if (statPeriod.value === 'week') {
+        const weekDays = ['周一','周二','周三','周四','周五','周六','周日'];
+        const incData = new Array(7).fill(0);
+        const expData = new Array(7).fill(0);
+        for (const r of recs) {
+          const d = new Date(r.date + 'T00:00:00');
+          let idx = d.getDay() - 1; if (idx < 0) idx = 6;
+          if (r.type === 'income') incData[idx] += r.amount; else expData[idx] += r.amount;
+        }
+        return { labels: weekDays, incData, expData };
+      } else if (statPeriod.value === 'month') {
+        const d = new Date(start + 'T00:00:00');
+        const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        const labels = []; const incData = []; const expData = [];
+        for (let i = 1; i <= daysInMonth; i++) { labels.push(i + '日'); incData.push(0); expData.push(0); }
+        for (const r of recs) {
+          const day = parseInt(r.date.slice(8));
+          if (r.type === 'income') incData[day-1] += r.amount; else expData[day-1] += r.amount;
+        }
+        return { labels, incData, expData };
+      } else {
+        const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+        const incData = new Array(12).fill(0);
+        const expData = new Array(12).fill(0);
+        for (const r of recs) {
+          const m = parseInt(r.date.slice(5, 7)) - 1;
+          if (r.type === 'income') incData[m] += r.amount; else expData[m] += r.amount;
+        }
+        return { labels: months, incData, expData };
+      }
+    }
+
+    function renderCharts() {
+      nextTick(() => {
+        if (tab.value !== 'stats') return;
+        // Pie
+        const cs = categoryStats.value;
+        if (pieChartInstance) pieChartInstance.destroy();
+        if (pieChart.value) {
+          pieChartInstance = new Chart(pieChart.value, {
+            type: 'doughnut',
+            data: {
+              labels: cs.map(c => c.name),
+              datasets: [{ data: cs.map(c => c.amount), backgroundColor: cs.map(c => c.color), borderWidth: 2, borderColor: '#fff' }]
+            },
+            options: {
+              responsive: true, maintainAspectRatio: true,
+              plugins: {
+                legend: { display: true, position: 'bottom', labels: { padding: 12, usePointStyle: true, font: { size: 12 } } },
+                tooltip: { callbacks: { label: ctx => ctx.label + ': ¥' + Number(ctx.raw).toFixed(2) } }
+              }
+            }
+          });
+        }
+        // Bar
+        const bd = getBarData();
+        if (barChartInstance) barChartInstance.destroy();
+        if (barChart.value) {
+          barChartInstance = new Chart(barChart.value, {
+            type: 'bar',
+            data: {
+              labels: bd.labels,
+              datasets: [
+                { label: '收入', data: bd.incData, backgroundColor: 'rgba(76,175,80,0.7)', borderRadius: 4 },
+                { label: '支出', data: bd.expData, backgroundColor: 'rgba(255,107,107,0.7)', borderRadius: 4 }
+              ]
+            },
+            options: {
+              responsive: true, maintainAspectRatio: false,
+              scales: {
+                x: { ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: statPeriod.value === 'month' ? 10 : 12 } },
+                y: { beginAtZero: true, ticks: { font: { size: 11 } } }
+              },
+              plugins: {
+                legend: { labels: { padding: 12, usePointStyle: true, font: { size: 12 } } },
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ¥' + Number(ctx.raw).toFixed(2) } }
+              }
+            }
+          });
+        }
+      });
+    }
+
+    watch([filteredStatRecords, chartView, pieType, statPeriod], renderCharts);
+
+    // Categories
+    function addCategory(typeKey) {
+      const v = newCat[typeKey].trim();
+      if (!v) { showToast('请输入分类名称'); return; }
+      if (categories[typeKey].includes(v)) { showToast('分类已存在'); return; }
+      categories[typeKey].push(v);
+      newCat[typeKey] = '';
+      saveData(); showToast('已添加');
+    }
+
+    function startEditCategory(typeKey, index) {
+      editCat.type = typeKey; editCat.index = index; editCat.value = categories[typeKey][index];
+    }
+
+    function saveEditCategory() {
+      const v = editCat.value.trim();
+      if (!v) { showToast('名称不能为空'); return; }
+      const old = categories[editCat.type][editCat.index];
+      categories[editCat.type][editCat.index] = v;
+      records.value.forEach(r => { if (r.category === old && r.type === editCat.type) r.category = v; });
+      editCat.type = ''; saveData(); showToast('已修改');
+    }
+
+    function deleteCategory(typeKey, index) {
+      confirmTitle.value = '删除分类';
+      confirmMsg.value = `确定删除"${categories[typeKey][index]}"吗？已有记录的分类不会受影响。`;
+      pendingConfirmFn = () => { categories[typeKey].splice(index, 1); saveData(); showToast('已删除'); };
+      showConfirmModal.value = true;
+    }
+
+    function exportCSV() {
+      if (records.value.length === 0) { showToast('没有数据可导出'); return; }
+      const header = '日期,类型,分类,金额,备注\n';
+      const rows = records.value.map(r =>
+        `${r.date},${r.type === 'income' ? '收入' : '支出'},${r.category || (r.type === 'income' ? '默认收入' : '默认支出')},${r.amount},${(r.note || '').replace(/,/g, '，')}`
+      ).join('\n');
+      const BOM = '\uFEFF';
+      const blob = new Blob([BOM + header + rows], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `记账数据_${todayStr()}.csv`;
+      a.click(); URL.revokeObjectURL(url);
+      showToast('导出成功');
+    }
+
+    function confirmClearData() {
+      confirmTitle.value = '清空数据';
+      confirmMsg.value = '确定清空所有记账数据吗？此操作不可恢复！';
+      pendingConfirmFn = () => {
+        records.value = [];
+        saveData(); showToast('已清空');
+      };
+      showConfirmModal.value = true;
+    }
+
+    function switchTab(t) {
+      tab.value = t;
+      if (t === 'stats') renderCharts();
+    }
+
+    watch(() => form.type, () => {
+      if (!currentCategories.value.includes(form.category)) form.category = '';
+    });
+
+    watch(statPeriod, () => { statOffset.value = 0; });
+
+    return {
+      tab, toast, form, records, categories, editingRecord,
+      newCat, editCat, currentCategories,
+      showRecordModal, selectedRecord,
+      showConfirmModal, confirmTitle, confirmMsg,
+      statPeriod, statOffset, statLabel, chartView, pieType,
+      statSummary, categoryStats, filteredStatRecords,
+      groupedRecords, recordPageSummary,
+      pieChart, barChart,
+      onAmountInput, saveRecord, cancelEdit,
+      formatMoney, formatDateLabel,
+      openRecordAction, editRecord, deleteRecord, confirmAction,
+      navStat, switchTab,
+      addCategory, startEditCategory, saveEditCategory, deleteCategory,
+      exportCSV, confirmClearData
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
